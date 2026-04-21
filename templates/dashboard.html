@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP AI Auditor | Pro Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    
+</head>
+
+<body class="page-dashboard">
+    <div class="sidebar">
+        <div class="brand">⚡ MCP Auditor</div>
+        <a href="/dashboard" class="nav-item active"><span>🏠</span> Dashboard</a>
+        <a href="/upload" class="nav-item"><span>📤</span> Upload System</a>
+        <a href="#" class="nav-item"><span>📄</span> Audit Logs</a>
+        <!-- <a href="#" class="nav-item"><span>⚙️</span> Settings</a> -->
+
+        <div class="config-box">
+            <span class="config-label">Agent Config</span>
+            <form id="configForm" action="/" method="GET">
+                <label style="color:#9CA3AF; font-size:0.85rem; display:block; margin-bottom:5px;">Sensitivity</label>
+                <select name="sensitivity" onchange="document.getElementById('configForm').submit()">
+                    <option value="Low" {% if request.args.get('sensitivity')=='Low' %}selected{% endif %}>Low
+                        (Permissive)</option>
+                    <option value="Medium" {% if not request.args.get('sensitivity') or
+                        request.args.get('sensitivity')=='Medium' %}selected{% endif %}>Medium (Standard)</option>
+                    <option value="High" {% if request.args.get('sensitivity')=='High' %}selected{% endif %}>High
+                        (Strict)</option>
+                </select>
+            </form>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="top-bar">
+            <div class="page-title">
+                <h1>Self-Auditing Monitor</h1>
+                <p>Live AI System Health Check</p>
+            </div>
+            <div class="scenario-controls">
+                <span class="control-label">Inject Scenario:</span>
+                <a href="/simulate/healthy" class="btn btn-green">✅ Healthy</a>
+                <a href="/simulate/risky" class="btn btn-red">⚠️ Risky (Biased)</a>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="card status-{{ report.status }}">
+                <div class="card-header">
+                    <h3 class="card-title">System Status</h3>
+                    <span style="font-weight:bold; color:var(--text-muted)">{{ report.status }}</span>
+                </div>
+                <div class="risk-circle">
+                    <span class="risk-score-val">{{ report.risk_score }}</span>
+                    <span class="risk-label">RISK SCORE</span>
+                </div>
+
+                {% if request.args.get('repaired') == 'true' %}
+                <div class="repair-success"
+                    style="margin-top: 20px; background: #F0FDF4; border: 1px solid #BBF7D0; padding: 15px; border-radius: 12px;">
+                    <div
+                        style="color: #166534; font-weight: 700; font-size: 0.85rem; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                        <span>✅</span> System Successfully Retrained
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                        <a href="/download/model" class="btn btn-green"
+                            style="font-size: 0.8rem; width: 100%; justify-content: center;">📥 Download Fixed Model</a>
+                        <a href="/download/data" class="btn btn-green"
+                            style="font-size: 0.8rem; width: 100%; justify-content: center;">📊 Download Cleaned
+                            Data</a>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if report.status != 'PASS' %}
+                <div
+                    style="margin-top: 20px; text-align: center; border-top: 1px solid var(--border-ui); padding-top: 15px;">
+                    <a href="/repair" class="btn btn-red" style="width: 100%; justify-content: center;">🔧 Auto-Repair
+                        System</a>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="card" style="padding:0; border:none; overflow:hidden;">
+                <div class="gemini-box">
+                    <div class="gemini-header">✨ AI Explanation</div>
+                    <div style="font-size: 0.95rem; opacity: 0.9;">
+                        {% if explanation %}{{ explanation | safe }}{% else %}Analyzing data streams...{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-3">
+            <div class="card">
+                <div class="stat-item">
+                    <div class="stat-val">{{ "%.2f"|format(report.metrics.health.get('avg_confidence', 0)) }}</div>
+                    <div class="stat-lbl">Avg Confidence</div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="stat-item">
+                    <div class="stat-val">{{ "%.1f"|format(report.metrics.health.get('estimated_accuracy', 0) * 100) if
+                        report.metrics.health.get('estimated_accuracy') is not none else '0.0' }}%</div>
+                    <div class="stat-lbl">Est. Accuracy</div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="stat-item">
+                    <div class="stat-val {{ 'text-danger' if report.metrics.fail_rate > 0.4 else '' }}">{{
+                        "%.1f"|format(report.metrics.fail_rate * 100) }}%</div>
+                    <div class="stat-lbl">Class 1 Rate</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-2" style="grid-template-columns: 1fr 2fr;">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Detected Issues</h3>
+                </div>
+                {% if report.issues %}
+                {% for issue in report.issues %}<div class="issue-item issue-warning">⚠️ {{ issue }}</div>{% endfor %}
+                {% else %}
+                <div class="empty-state">✅ All Systems Healthy</div>
+                {% endif %}
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Confidence Trend</h3>
+                </div>
+                <div class="chart-container"><canvas id="confidenceChart"></canvas></div>
+                <div class="chart-conclusion"
+                    style="margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-ui);">
+                    <h4
+                        style="font-size: 0.8rem; font-weight: 700; color: var(--secondary); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;">
+                        AI Insights: Graph Interpretation</h4>
+                    <p style="font-size: 0.9rem; line-height: 1.6; color: var(--text-muted);">
+                        {% if report.status == 'PASS' %}
+                        The confidence trend is stable. The model is operating within its "Safe Zone" with consistent
+                        certainty in its predictions. No significant fluctuations detected.
+                        {% elif report.status == 'WARNING' %}
+                        The graph indicates high variance or slight downward trends. This suggests that some incoming
+                        data is unfamiliar to the model, causing its certainty to flicker.
+                        {% else %}
+                        CRITICAL: The confidence levels are either highly unstable or significantly low. This pattern is
+                        a classic sign of model degradation or a massive shift in the real-world data patterns.
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script id="chart-data" type="application/json">
+        {{ chart_data | tojson | safe }}
+    </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            try {
+                const chartData = JSON.parse(document.getElementById('chart-data').textContent);
+                if (!chartData || !chartData.labels || chartData.labels.length === 0) return;
+        const ctx = document.getElementById('confidenceChart').getContext('2d');
+        let gradient = ctx.createLinearGradient(0, 0, 0, 300);
+        gradient.addColorStop(0, 'rgba(79, 70, 229, 0.4)');
+        gradient.addColorStop(1, 'rgba(79, 70, 229, 0.0)');
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: chartData.labels,
+                datasets: [{
+                    label: 'Model Confidence',
+                    data: chartData.confidence,
+                    borderColor: '#4F46E5',
+                    backgroundColor: gradient,
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, max: 1.0, grid: { color: '#F3F4F6' } },
+                    x: { grid: { display: false } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+            } catch (e) { console.error("Chart Error:", e); }
+        });
+    </script>
+</body>
+
+</html>
